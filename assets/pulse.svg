@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="Bureau PULSE">
+<defs><linearGradient id="bg"><stop stop-color="#090e1a"/><stop offset="1" stop-color="#182943"/></linearGradient><linearGradient id="glow"><stop stop-color="#6baaff"/><stop offset="1" stop-color="#ac93ff"/></linearGradient><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#fff" stroke-opacity=".05"/></pattern></defs>
+<rect width="1200" height="300" rx="24" fill="url(#bg)"/><rect width="1200" height="300" rx="24" fill="url(#grid)"/>
+<path d="M0 230H720l24-30 30 55 34-105 38 80h354" fill="none" stroke="url(#glow)" stroke-width="3" opacity=".5"/>
+<path d="M75 63l36 36-36 36-36-36z" fill="none" stroke="#79b8ff" stroke-width="5"/>
+<text x="135" y="119" fill="#f2f5ff" font-family="monospace" font-size="72" font-weight="bold" letter-spacing="9">BUREAU</text>
+<text x="45" y="177" fill="#79b8ff" font-family="monospace" font-size="22" letter-spacing="5">P U L S E  /  R E P L I C A T E</text>
+<text x="45" y="264" fill="#a3afc9" font-family="monospace" font-size="17">A CODING AGENT, NOT A LANGUAGE MODEL.</text>
+<text x="1145" y="65" text-anchor="end" fill="#ac93ff" font-family="monospace" font-size="18">04 / TKS</text>
+</svg>
