@@ -31,9 +31,9 @@ Bureau Replicate is an educational Claude Code-inspired coding agent built for T
 
 The [browser simulation](demo/index.html) is a standalone educational preview. Download the HTML file and open it locally in your browser; it uses scripted responses and never runs shell commands.
 
-The actual V4 Python application and standalone Arch installer are distributed in the V4 archive. **Repository source import is pending until the original archive is uploaded**; see [publishing instructions](docs/PUBLISH.md). Do not confuse the browser simulation or the small teaching example with the full application.
+The full V4 Python application, installer and automated tests are included in this repository. Download the standalone installer or ZIP from [Releases](https://github.com/federiconassi15/bureau-replicate/releases/latest), or clone the source. The browser demo is a separate simulation.
 
-Once the source is present, clone the repo and follow [Quickstart](docs/QUICKSTART.md). No API key is necessary for the application's scripted demo.
+Clone the repo and follow [Quickstart](docs/QUICKSTART.md). No API key is necessary for the application's scripted demo.
 
 ## 03 / How it works
 
@@ -62,7 +62,7 @@ The model proposes an action; Bureau validates and executes it. The result is re
 | V3 / Mission Control | Command palette, streaming, planning mode, checkpoints |
 | V4 / PULSE | Animated onboarding, scripted missions, four permission levels |
 
-The original local V4 archive passed 36 automated tests in a fresh test run. Live provider inference on target hardware remains to be verified. This repository does not claim a passing CI build until the source is imported and CI runs.
+The original local V4 archive passed 36 automated tests in a fresh test run. Live provider inference on target hardware remains to be verified. These are local automated test results, not a claim about live inference or GitHub CI.
 
 ## 05 / Documentation
 

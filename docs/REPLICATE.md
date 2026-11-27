@@ -95,9 +95,9 @@ I think this is an important distinction. Making something look finished and mak
 
 I have created a public GitHub repository for Bureau Replicate: [github.com/federiconassi15/bureau-replicate](https://github.com/federiconassi15/bureau-replicate).
 
-It contains the project documentation, architecture, development history and a small interactive browser simulation of the agent loop. Download the demo HTML and open it in your browser if you want to explore it without installing anything. The original V4 application has been packaged separately for Arch Linux; the repository's README explains the source and release publishing status.
+It contains the project documentation, architecture, development history and a small interactive browser simulation of the agent loop. Download the demo HTML and open it in your browser if you want to explore it without installing anything. The original V4 Python application, installer and automated tests are also included in the repository.
 
-Once the V4 release is published, you will be able to download the ZIP or the standalone shell installer from the repository's Releases tab. Running the application with the demo option requires no API key. If you want to use an actual model, onboarding allows you to configure a supported local or cloud endpoint. Make sure you use a trusted workspace and start with the standard permission level.
+You can find the ZIP and standalone shell installer in the repository's Releases tab. Running the application with the demo option requires no API key. If you want to use an actual model, onboarding allows you to configure a supported local or cloud endpoint. Make sure you use a trusted workspace and start with the standard permission level.
 
 ## What did this replicate actually show me?
 

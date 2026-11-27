@@ -6,7 +6,7 @@ Download [demo/index.html](../demo/index.html) and open it in your browser. All 
 
 ## Real application
 
-The separately packaged V4 source archive is ready; see the [publishing instructions](PUBLISH.md) for repository import and release creation. Once published, download the installer from [Releases](https://github.com/federiconassi15/bureau-replicate/releases).
+Download the installer from [Releases](https://github.com/federiconassi15/bureau-replicate/releases), or clone this repository. The [full V4 manual](V4-MANUAL.md) describes the source and tools.
 
 On Arch / Omarchy:
 
