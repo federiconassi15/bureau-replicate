@@ -6,7 +6,9 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
-VERSION = '4.0.0'
+from react_engine import ReActCycle, REACT_INSTRUCTIONS, codex_turn, accounts, launch_native
+
+VERSION = '5.0.0'
 PERMISSIONS = {'read-only':'No agent writes, shell, or memory changes', 'ask':'Ask before writes and shell commands', 'edits':'Auto-approve project edits; ask before shell', 'full':'Auto-approve project edits and unrestricted user-level shell'}
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'bureau-replicate'/'config.json'
 PRESETS = {
@@ -20,6 +22,7 @@ PRESETS = {
  'gemini': ('openai','https://generativelanguage.googleapis.com/v1beta/openai','','GEMINI_API_KEY'),
  'xai': ('openai','https://api.x.ai/v1','','XAI_API_KEY'),
  'custom': ('openai','','','BUREAU_API_KEY'),
+ 'chatgpt': ('codex','codex://official-cli','default',''),
 }
 
 def paint(s, code='36'):
@@ -51,6 +54,14 @@ def setup(profile=None, provider=None):
         choice=names[n-1]
     if choice not in PRESETS: raise ValueError('Unknown provider')
     kind,base,model,env=PRESETS[choice]
+    if kind=='codex':
+        print('Use your official Codex CLI: run codex login and choose ChatGPT. No API key is collected.\nEach Bureau step invokes a read-only Codex exec process. See docs/ACCOUNTS.md.')
+        model=input('Codex model [default]: ').strip() or 'default'
+        cfg=dict(provider=choice,kind=kind,base=base,model=model,key='',env='')
+        if profile: save_profile(profile,cfg)
+        else: save(cfg)
+        print('Saved ChatGPT/Codex profile. Authentication will be checked when you send a prompt.')
+        return cfg
     base=input(f'API base URL [{base}]: ').strip() or base
     model=input(f'Model ID [{model}]: ').strip() or model
     if not model: raise ValueError('Model ID is required')
@@ -127,6 +138,8 @@ def parse_sse(lines, on_text=lambda s:None, stop=None):
 class API:
     def __init__(self,cfg):
         self.system=SYSTEM; self.usage={}; self.streaming=False; self.on_text=lambda s:None; self.stop=None; self.allowed_tools=None; self.cfg=cfg; self.kind=cfg['kind']; self.base=cfg['base'].rstrip('/'); self.model=cfg['model']
+        if self.kind=='codex':
+            self.key=''; return
         self.key=os.getenv(cfg.get('env') or 'BUREAU_API_KEY') or cfg.get('key','')
         validate_url(self.base)
         if self.key and urlsplit(self.base).scheme=='http' and urlsplit(self.base).hostname not in ('localhost','127.0.0.1','::1'):
@@ -148,9 +161,13 @@ class API:
             raise RuntimeError(f'HTTP {e.code}: {msg}') from None
         except URLError as e: raise RuntimeError(f'Cannot connect: {e.reason}') from None
     def models(self):
+        if self.kind=='codex': return [self.model]
         return [m['id'] for m in self.request('/models').get('data',[]) if 'id' in m]
     def turn(self,messages,tools=True):
         selected=[t for t in TOOLS if self.allowed_tools is None or t['name'] in self.allowed_tools]
+        if self.kind=='codex':
+            self.usage={}
+            return codex_turn(self.system,messages,selected if tools else [],self.model,self.stop)
         if self.kind=='anthropic':
             body=dict(model=self.model,max_tokens=4096,system=self.system,messages=messages)
             if tools: body['tools']=[dict(name=t['name'],description=t['description'],input_schema=t['parameters']) for t in selected]
@@ -376,7 +393,9 @@ class Agent:
     def __init__(self,api,workspace,max_steps=30,chat_only=False,emit=None,store=None,stop=None):
         self.api=api; self.workspace=workspace; self.history=[]; self.max_steps=max_steps; self.chat_only=chat_only; self.emit=emit or (lambda kind,s:print(paint(kind,'36')+'  '+clean(s))); self.store=store; self.stop=stop or threading.Event()
     def run(self,prompt):
+        cycle=ReActCycle(TOOLS,self.max_steps)
         if self.store: self.api.system=self.store.system()+('\nRead-only planning mode: inspect and propose; never modify or execute shell commands.' if self.workspace.read_only or self.workspace.permission=='read-only' else '')
+        if REACT_INSTRUCTIONS not in self.api.system: self.api.system+='\n'+REACT_INSTRUCTIONS
         # Drop entire old user turns, never orphan tool call/result pairs.
         working=self.history.copy()
         while len(json.dumps(working))>160000 and working:
@@ -384,7 +403,7 @@ class Agent:
         working.append({'role':'user','content':prompt})
         for step in range(self.max_steps):
             if self.stop.is_set(): return ''
-            self.emit('status',f'Model request {step+1}/{self.max_steps}')
+            self.emit('status',f'ReAct / decide {step+1}/{self.max_steps}')
             self.api.allowed_tools=READ_TOOLS if self.workspace.read_only or self.workspace.permission=='read-only' else None
             self.api.stop=self.stop; streamed=[]
             def delta(chunk):
@@ -405,8 +424,14 @@ class Agent:
             for i,n,a in calls:
                 if self.stop.is_set(): return ''
                 detail={k:v for k,v in a.items() if k not in ('content','old','new')} if isinstance(a,dict) else {}
-                self.emit('tool',n+' '+str(detail)[:400]); result=self.api.simulate(n,a,self.workspace) if isinstance(self.api,ScriptedAPI) else self.workspace.run(n,a); results.append((i,result[:32000])); self.emit('result',result[:1600])
+                self.emit('status',f'ReAct / act {n}')
+                self.emit('tool',n+' '+str(detail)[:400])
+                invalid='Stopped: previous action stalled this cycle' if cycle.stalled else cycle.validate(n,a,self.api.allowed_tools)
+                result=invalid if invalid else (self.api.simulate(n,a,self.workspace) if isinstance(self.api,ScriptedAPI) else self.workspace.run(n,a))
+                cycle.observe(n,a,result); results.append((i,result[:32000])); self.emit('result',result[:1600]); self.emit('status','ReAct / observe')
             working.extend(self.api.results(results))
+            if cycle.stalled:
+                self.history=working; self.emit('notice','ReAct stopped a repeated or denied action. Give new instructions to continue.'); return ''
         self.history=working; self.emit('notice','Step limit reached; ask to continue.'); return ''
 
 HELP='''/help                 Show commands
@@ -416,6 +441,8 @@ HELP='''/help                 Show commands
 /model ID             Switch model (starts fresh context)
 /profile NAME         Switch saved provider profile
 /profiles             List provider profiles
+/accounts             Account connection status
+/native NAME          Open official Codex, Claude or Grok CLI (separate session)
 /models               List remote model IDs
 /remember TEXT        Save project memory
 /remember-global TEXT Save global memory
@@ -486,7 +513,11 @@ class Controller:
         cmd,_,arg=prompt.partition(' '); arg=arg.strip(); msg=None
         if isinstance(self.agent.api,ScriptedAPI) and cmd in ('/profile','/profiles','/model','/stream','/attach','/system-file'):
             raise ValueError('Offline demo: real providers and file imports disabled. Restart without --demo to connect.')
-        if cmd=='/permissions':
+        if cmd=='/accounts': msg=accounts()
+        elif cmd=='/native':
+            if isinstance(self.agent.api,ScriptedAPI) or self.mode!='agent' or self.ws.permission=='read-only': raise ValueError('Native sessions unavailable in demo, chat or read-only mode')
+            self.save(); launch_native(arg,self.ws.root); msg='Returned from native client. Its changes are not tracked by Bureau undo.'
+        elif cmd=='/permissions':
             if not arg: msg='Current: '+self.ws.permission+'\n'+'\n'.join(k+' — '+v for k,v in PERMISSIONS.items())
             else:
                 if arg not in PERMISSIONS: raise ValueError('Use read-only, ask, edits or full')
@@ -598,7 +629,7 @@ def tui(api,args):
             return False
         ctrl=make_controller(api,args,emit,approve)
         if args.resume and not ctrl.store.resume(None if args.resume=='latest' else args.resume): emit('notice','No matching session; starting new.')
-        ctrl.restore(); emit('notice','PULSE  /  V4\nYour workspace. Your models. Your rules.\nCtrl+P commands · F7 permissions · F8 demo missions.\n'+('OFFLINE SCRIPTED DEMO — no AI inference or real coding actions. Try F8.' if api.kind=='demo' else 'Connected profile: '+args.profile))
+        ctrl.restore(); emit('notice','NEXUS  /  V5\nYour workspace. Your models. Your rules.\nCtrl+P commands · F7 permissions · F8 demo missions.\n'+('OFFLINE SCRIPTED DEMO — no AI inference or real coding actions. Try F8.' if api.kind=='demo' else 'Connected profile: '+args.profile))
         curses.curs_set(1); stdscr.keypad(True); stdscr.timeout(65)
         try: curses.mousemask(curses.ALL_MOUSE_EVENTS)
         except curses.error: pass
@@ -622,6 +653,12 @@ def tui(api,args):
         def submit(prompt):
             nonlocal busy,status,scroll,started,live,partial
             if not prompt or busy: return
+            if prompt.partition(' ')[0]=='/native':
+                curses.def_prog_mode(); curses.endwin()
+                try: ctrl.handle(prompt)
+                except Exception as e: emit('error',str(e))
+                finally: curses.reset_prog_mode(); stdscr.refresh()
+                return
             busy=True; status='Working'; scroll=0; started=time.monotonic(); live=''; partial=''
             def worker():
                 try: ctrl.handle(prompt)
@@ -651,12 +688,12 @@ def tui(api,args):
                 if k==3: ctrl.stop.set(); return 130
                 continue
             sidebar=33 if w>=100 and show_sidebar else 0; mainw=w-sidebar-2; bottom=h-5
-            draw(0,1,'  ◆ BUREAU ',color(1)|curses.A_BOLD|curses.A_REVERSE); draw(0,15,' / PULSE  04 ',color(5)|curses.A_BOLD)
+            draw(0,1,'  ◆ BUREAU ',color(1)|curses.A_BOLD|curses.A_REVERSE); draw(0,15,' / NEXUS  05 ',color(5)|curses.A_BOLD)
             if w>=75: draw(0,w-24,' [ CTRL+P ] COMMANDS ',color(4)|curses.A_BOLD)
             elapsed=f'  {time.monotonic()-started:.1f}s' if busy else ''
             draw(1,2,('◐◓◑◒'[spin//3%4]+' '+status+elapsed) if busy else '● '+status,color(3 if busy else 2)); draw(1,max(30,w-25),('DEMO' if ctrl.agent.api.kind=='demo' else ctrl.mode.upper())+' / '+ctrl.theme.upper(),color(4)); draw(2,1,'━'*(w-2),color(5))
             if busy and ctrl.animation: draw(2,1+(spin*2)%max(1,w-7),'━━━━',color(1)|curses.A_BOLD)
-            if not busy and ctrl.animation and w>=85: draw(1, max(48,w-43), '▁▂▃▄▅▄▃▂'[(spin//4)%8]+' PULSE',color(1))
+            if not busy and ctrl.animation and w>=85: draw(1, max(48,w-43), '▁▂▃▄▅▄▃▂'[(spin//4)%8]+' NEXUS',color(1))
             if sidebar:
                 sx=w-sidebar; 
                 for y in range(3,bottom): draw(y,sx,'│',color(5))
@@ -748,7 +785,7 @@ def tui(api,args):
             elif k==curses.KEY_F8 and not busy:
                 palette=[('/recipe ship Build a tiny CLI','Build scenario'),('/recipe debug Fix a failing test','Debug scenario'),('/recipe review','Review scenario')] if isinstance(api,ScriptedAPI) else [('/recipe ship ','Ship a feature'),('/recipe debug ','Fix a bug'),('/recipe review','Review code'),('/recipe learn ','Learn code')]; selected=0; filter_text=''
             elif k=='\x10' and not busy:
-                palette=[('/permissions','Current permission'),('/permissions read-only','Block agent writes and shell'),('/permissions ask','Confirm risky actions'),('/permissions edits','Auto-approve edits'),('/permissions full','Full access (confirmation)'),('/animation off','Reduce motion'),('/animation on','Enable motion'),('/mode agent','Build and edit'),('/mode plan','Read-only investigation'),('/mode chat','Conversation only'),('/recipe ship ','Ship a feature'),('/recipe debug ','Find and fix bugs'),('/recipe review','Review code'),('/recipe learn ','Learn code'),('/sessions','Session browser'),('/new','New conversation'),('/resume ','Resume session ID'),('/title ','Name conversation'),('/memory','Memory vault'),('/remember ','Save memory'),('/memory-find ','Search memory'),('/system-show','Current system instructions'),('/system ','Set project system prompt'),('/profiles','Provider profiles'),('/profile ','Switch provider'),('/models','Discover models'),('/model ','Switch model'),('/attach ','Attach a project file'),('/tree','Project outline'),('/stats','Session telemetry'),('/undo','Undo latest direct edit'),('/export','Export Markdown transcript'),('/stream on','Enable live SSE'),('/stream off','Disable live SSE')]+[('/theme '+t,'Switch visual theme') for t in THEMES]+[('/help','All commands')]; selected=0; filter_text=''
+                palette=[('/accounts','Subscription and API connections'),('/native codex','Open official Codex'),('/native claude','Open official Claude Code'),('/native grok','Open official Grok Build'),('/permissions','Current permission'),('/permissions read-only','Block agent writes and shell'),('/permissions ask','Confirm risky actions'),('/permissions edits','Auto-approve edits'),('/permissions full','Full access (confirmation)'),('/animation off','Reduce motion'),('/animation on','Enable motion'),('/mode agent','Build and edit'),('/mode plan','Read-only investigation'),('/mode chat','Conversation only'),('/recipe ship ','Ship a feature'),('/recipe debug ','Find and fix bugs'),('/recipe review','Review code'),('/recipe learn ','Learn code'),('/sessions','Session browser'),('/new','New conversation'),('/resume ','Resume session ID'),('/title ','Name conversation'),('/memory','Memory vault'),('/remember ','Save memory'),('/memory-find ','Search memory'),('/system-show','Current system instructions'),('/system ','Set project system prompt'),('/profiles','Provider profiles'),('/profile ','Switch provider'),('/models','Discover models'),('/model ','Switch model'),('/attach ','Attach a project file'),('/tree','Project outline'),('/stats','Session telemetry'),('/undo','Undo latest direct edit'),('/export','Export Markdown transcript'),('/stream on','Enable live SSE'),('/stream off','Disable live SSE')]+[('/theme '+t,'Switch visual theme') for t in THEMES]+[('/help','All commands')]; selected=0; filter_text=''
             elif k==curses.KEY_F6: show_sidebar=not show_sidebar
             elif k=='\x03':
                 if busy: ctrl.stop.set(); status='Cancelling (in-flight requests may finish)'
@@ -822,7 +859,7 @@ class ScriptedAPI(DemoAPI):
 
 def onboarding(no_animation=False):
     import curses
-    pages=[('CHOOSE YOUR ENGINE',[('demo','Offline scripted demo','No API key, no real coding actions.'),('local','Local model','Ollama, LM Studio or llama.cpp.'),('cloud','Cloud API','Claude, OpenAI, Gemini, Grok and more.')]),('CHOOSE YOUR PERMISSIONS',[(k,k.upper(),v) for k,v in PERMISSIONS.items()])]
+    pages=[('CHOOSE YOUR ENGINE',[('demo','Offline scripted demo','No API key, no real coding actions.'),('local','Local model','Ollama, LM Studio or llama.cpp.'),('cloud','Cloud API','Claude, OpenAI, Gemini, Grok and more.'),('subscription','Subscription accounts','ChatGPT bridge or native Claude/Grok/Codex.')]),('CHOOSE YOUR PERMISSIONS',[(k,k.upper(),v) for k,v in PERMISSIONS.items()])]
     def wizard(st):
         try: curses.curs_set(0); curses.start_color(); curses.use_default_colors(); curses.init_pair(1,curses.COLOR_CYAN,-1); curses.init_pair(2,curses.COLOR_GREEN,-1); curses.init_pair(3,curses.COLOR_YELLOW,-1)
         except curses.error: pass
@@ -834,7 +871,7 @@ def onboarding(no_animation=False):
                     try: st.addnstr(y,x,t,w-x-1,a)
                     except curses.error: pass
             x=max(2,(w-72)//2); y=max(1,(h-22)//2); accent=curses.color_pair(1)|curses.A_BOLD
-            draw(y,x,'◆  B U R E A U   /   P U L S E   0 4',accent); draw(y+1,x,'━'*min(68,max(1,w-x-2)),curses.color_pair(1)); draw(y+1,x+(tick%max(1,min(60,w-x-8))), '━━━━',curses.color_pair(2))
+            draw(y,x,'◆  B U R E A U   /   N E X U S   0 5',accent); draw(y+1,x,'━'*min(68,max(1,w-x-2)),curses.color_pair(1)); draw(y+1,x+(tick%max(1,min(60,w-x-8))), '━━━━',curses.color_pair(2))
             if h<22 or w<55:
                 st.erase(); draw(0,0,'Resize to at least 55 × 22 (Esc exits).'); st.refresh(); k=st.getch()
                 if k in (27,3): return None
@@ -866,17 +903,30 @@ def onboarding(no_animation=False):
 def main():
     p=argparse.ArgumentParser(prog='bureau-replicate',description='BUREAU // REPLICATE — independent coding agent')
     p.add_argument('prompt',nargs='*'); p.add_argument('--setup',action='store_true'); p.add_argument('--models',action='store_true'); p.add_argument('--doctor',action='store_true'); p.add_argument('--model'); p.add_argument('--profile',default='default'); p.add_argument('--root',default='.'); p.add_argument('--chat-only',action='store_true'); p.add_argument('--max-steps',type=int,default=30); p.add_argument('--resume',nargs='?',const='latest'); p.add_argument('--plain',action='store_true'); p.add_argument('--stream',action='store_true',help='Opt-in OpenAI-compatible SSE streaming'); p.add_argument('--demo',action='store_true'); p.add_argument('--onboard',action='store_true'); p.add_argument('--permissions',choices=PERMISSIONS,default='ask'); p.add_argument('--no-animation',action='store_true'); p.add_argument('--version',action='version',version='Bureau Replicate '+VERSION)
+    p.add_argument('--accounts',action='store_true'); p.add_argument('--native',choices=('codex','claude','grok')); p.add_argument('--provider',choices=PRESETS,help='Choose provider with --setup')
     args=p.parse_args(); args.max_steps=max(1,min(args.max_steps,60)); os.umask(0o077)
     try:
-        if args.setup: setup(None if args.profile=='default' else args.profile); return 0
+        if args.accounts: print(accounts()); return 0
+        if args.native:
+            if args.demo or args.chat_only or args.permissions=='read-only': raise ValueError('Native sessions require real agent mode')
+            return launch_native(args.native,args.root)
+        if args.setup: setup(None if args.profile=='default' else args.profile,args.provider); return 0
         full_confirmed=False
         if not args.demo and not args.plain and not args.prompt and not args.models and not args.doctor and sys.stdin.isatty() and sys.stdout.isatty() and (args.onboard or (args.profile=='default' and not load())):
             selection=onboarding(args.no_animation)
             if not selection: return 130
             engine,args.permissions=selection; full_confirmed=args.permissions=='full'
             if engine=='demo': args.demo=True
+            elif engine=='subscription':
+                print('1. ChatGPT / Codex ReAct bridge\n2. Claude Code native\n3. Grok Build native\n4. Codex native')
+                choice=input('Account [1]: ').strip() or '1'
+                if choice in ('2','3','4'):
+                    if args.chat_only or args.permissions=='read-only': raise ValueError('Native clients use their own permissions; read-only Bureau mode cannot launch them')
+                    return launch_native({'2':'claude','3':'grok','4':'codex'}[choice],args.root)
+                if choice!='1': raise ValueError('Unknown account')
+                setup(None if args.profile=='default' else args.profile,'chatgpt')
             else:
-                names=list(PRESETS)[:3] if engine=='local' else list(PRESETS)[3:]
+                names=list(PRESETS)[:3] if engine=='local' else [n for n in list(PRESETS)[3:] if n!='chatgpt']
                 print('Choose your provider:'); print('\n'.join(f'{i+1}. {n}' for i,n in enumerate(names)))
                 choice=input('Provider [1]: ').strip() or '1'
                 if choice.isdigit() and 1<=int(choice)<=len(names): choice=names[int(choice)-1]
@@ -895,7 +945,7 @@ def main():
             api=API(cfg); api.streaming=args.stream and api.kind=='openai'
         if not Path(args.root).is_dir(): raise ValueError('Workspace directory does not exist')
         if args.models: print('\n'.join(api.models())); return 0
-        if args.doctor: print(f'Model: {api.model}\nEndpoint: {api.base}\nConfig: {CONFIG}\nModels visible: {len(api.models())}'); return 0
+        if args.doctor: print(f'Model: {api.model}\nEndpoint: {api.base}\nConfig: {CONFIG}\n'+('Codex model selection (login checked on request)' if api.kind=='codex' else f'Models visible: {len(api.models())}')); return 0
         if not args.plain and not args.prompt and sys.stdin.isatty() and sys.stdout.isatty(): return tui(api,args)
         def emit(k,s):
             if k not in ('reset','stream','stream_end','live'): print(paint(k.upper(),'1;36')+'  '+clean(s),flush=True)

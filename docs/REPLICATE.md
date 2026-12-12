@@ -112,3 +112,12 @@ In my Learn, I questioned whether making everything easier to have could make us
 Maybe the future isn't just about who has access to the most intelligent LLM. Maybe it is also about who understands how to give that intelligence the right tools, context and boundaries.
 
 That is what I wanted Bureau to explore.
+
+
+---
+
+## Post-Replicate development update — V5 NEXUS (December 2026)
+
+The original TKS project ended at V4 PULSE. Since then, Bureau Replicate has been extended with a custom ReAct (reasoning and acting) module based on [Yao et al.'s paper](https://arxiv.org/abs/2210.03629). It makes the existing model/action/observation loop more explicit: each action is validated, the real outcome is returned to the model, and identical denied or stalled actions are stopped. V5 also adds a ChatGPT account connection through the official Codex CLI and native session launchers for Claude Code and Grok Build. Claude and Grok launch their own official agent; they do not supply subscription credentials to Bureau or run inside its ReAct loop. The original article above documents V1–V4, not these later changes. All 48 local automated tests passed; the Codex integration uses a mock CLI for testing and live subscription inference remains to be verified.
+
+See the [current README](../README.md), [accounts guide](ACCOUNTS.md) and [ReAct architecture](REACT.md) to try the latest source.

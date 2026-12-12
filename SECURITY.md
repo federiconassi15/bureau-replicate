@@ -10,3 +10,9 @@ Bureau is an educational application, not a security sandbox.
 - Do not store secrets in memory, system prompts or project files shared with a model.
 - Scripted demo output is fictional and never executes real tools.
 - Report vulnerabilities privately to the maintainer rather than posting credentials or exploit details in a public issue.
+
+## V5 account connections
+
+Bureau does not read or store consumer subscription tokens. The Codex bridge invokes the official client with a read-only sandbox, temporary cwd, ephemeral mode and filtered environment. No API-key fallback. This does not guarantee filesystem confidentiality or prevent every native-client integration. Bureau sends selected conversation context and observations to Codex; treat that context as cloud-bound. Native handoff requires explicit confirmation and runs with the native client's own security settings. Its actions are not covered by Bureau's approvals or undo. Bureau cannot verify plan entitlements merely from installed executables.
+
+The ReAct loop validates action arguments, refuses repeated identical denied actions and stops repeated identical observations. These controls complement, not replace, OS-level isolation.

@@ -1,37 +1,34 @@
-# Architecture / 01
+# Architecture / NEXUS 05
 
-Bureau Replicate is a Python 3.10+ terminal harness, not a trained language model. The V4 implementation is dependency-free at runtime.
+Python 3.10+, standard library core. See [ReAct engine](REACT.md) and [account connections](ACCOUNTS.md).
 
 ```mermaid
 flowchart TD
-  A[Prompt or scripted demo] --> B[Session and context assembly]
-  B --> C[Provider adapter]
-  C --> D{Tool requests?}
-  D -->|No| E[Render final response]
-  D -->|Yes| F[Validate schema and workspace paths]
-  F --> G{Permission policy}
-  G -->|Approved| H[Execute tool]
-  G -->|Denied| I[Return refusal]
-  H --> B
-  I --> B
+  U[Animated TUI or CLI] --> C[Controller]
+  C --> M[(Memory, prompts, sessions)]
+  C --> R[ReActCycle]
+  R --> A{Provider}
+  A --> H[HTTP API / local model]
+  A --> X[Official Codex exec structured backend]
+  A --> D[Scripted offline demo]
+  H --> V[Validate action]
+  X --> V
+  D --> V
+  V --> P[Permission gate]
+  P --> T[Workspace tools or simulated tool]
+  T --> R
+  C -->|explicit user-only handoff| N[Native Claude, Grok or Codex]
 ```
 
-## Layers
-
-| Layer | Responsibility |
+| File or subsystem | Responsibility |
 | --- | --- |
-| Provider adapter | OpenAI-compatible and native Anthropic messages; optional OpenAI-style SSE |
-| Context | Built-in instructions, explicit global/project notes, sessions, custom prompts |
-| Tool registry | List, read, search, exact replace, write, Git, plan, remember, Bash |
-| Permission gate | Enforce read-only, ask, edits, full; plan mode overrides |
-| State | Local JSON configuration and sessions; checkpoints for direct writes |
-| Interface | curses TUI, event queues, onboarding, command palette, activity indicators |
-| Demo | Isolated scripted engine; no real model or workspace actions |
+| bureau.py | TUI, onboarding, providers, workspace tools, state, agent loop |
+| react_engine.py | Action validation, denied/repeated action detection, Codex structured bridge, native handoffs |
+| Store | Local global/project memory, system prompts and sessions |
+| Workspace | Path checks, approvals, edits, checkpoints, shell execution |
+| ScriptedAPI | No real inference, edits or shell execution |
+| test_v5.py | Twelve additional integration and validation tests |
 
-## Trust boundary
+The ChatGPT bridge supplies decision JSON through official Codex exec; Bureau executes validated actions, not raw shell from model text. The official Codex subprocess uses a temporary cwd and read-only sandbox, with separate trust boundaries. Native handoffs are not model tools and do not receive Bureau history.
 
-The model proposes actions. Python performs them. A tool's text response is data, not authorization. Direct file tools constrain project paths; the shell runs with ordinary account privileges and is not sandboxed.
-
-## Scope
-
-No embeddings, model training, native Anthropic streaming or OS-level sandbox in V4. This is an educational implementation, not a replacement for a production security boundary.
+Read-only planning constrains Bureau tools but is not a general OS sandbox. Shell execution under full access is unsandboxed. Local state is unencrypted; API and subscription-backed model context is sent to the configured provider.

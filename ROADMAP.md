@@ -1,14 +1,18 @@
 # Roadmap
 
-## Current
-V4: animated TUI, offline demo, explicit permissions, provider adapters, memory, prompts, sessions and checkpoints.
+## Current / V5 NEXUS
+- ReAct action validation and observation-based stopping
+- Experimental ChatGPT account bridge through official Codex
+- Native Claude, Grok and full Codex launch
+- V4 local/API tools, memory, prompts, sessions and TUI
 
 ## Next
-- [ ] Verify live local and cloud inference with supported tool-capable models.
-- [ ] Add OS-level shell isolation and network policy.
-- [ ] Add native Anthropic streaming.
-- [ ] Add optional encrypted local state and secure credential storage.
-- [ ] Improve accessibility and small-terminal layout.
-- [ ] Add model compatibility smoke tests.
+- [ ] Verify live ChatGPT subscription bridge on Arch Linux.
+- [ ] Verify official Claude and Grok native login and supported plans.
+- [ ] Explore officially supported structured Grok integration with separate permissions.
+- [ ] Add OS-level tool isolation and network policy.
+- [ ] Improve cancellation, latency and context compaction.
+- [ ] Add native Anthropic streaming and optional encrypted state.
+- [ ] Expand automated terminal and accessibility tests.
 
-These are proposed next steps, not implemented features.
+Proposed work, not implemented features.

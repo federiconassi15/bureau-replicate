@@ -1,13 +1,13 @@
-# Bureau 4.0.0 — PULSE
+# Bureau Replicate 5.0.0 — NEXUS
 
-An independent Claude Code-inspired coding-agent replicate for TKS.
+One workspace. Your models. Your accounts.
 
-- Animated onboarding and terminal interface.
-- Local and cloud provider connections.
-- Persistent memory, system prompts and sessions.
-- Streaming, checkpoints, task planning and workflow recipes.
-- Four permission policies and three scripted offline missions.
+- Custom ReAct controller: decide, validate, act, observe and adapt.
+- Experimental ChatGPT subscription-backed structured Codex decision provider.
+- Native official Claude Code, Grok Build and full Codex launchers.
+- Account-center commands and updated onboarding.
+- All existing local/API providers, memory, system prompts, sessions, permission modes and scripted demo preserved.
 
-Install with the standalone shell installer or extract the source archive. Launch with bureau-replicate --onboard or bureau-replicate --demo.
+Install using the source installer or standalone release asset. Run bureau-replicate --onboard or --accounts.
 
-The original local suite passed 36 tests. Live model inference is not yet verified. Full access is unsandboxed. The demo is a simulation, not live AI.
+48 local automated tests passed (including 12 V5 tests). The subscription bridge was tested with a mock executable, not a live authenticated account. Claude and Grok are native sessions, not direct subscription inference adapters. No credential extraction or automatic API-key fallback. Full Bureau shell access is unsandboxed; native clients have separate permissions.

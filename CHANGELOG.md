@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.0.0 / NEXUS
+- Added custom ReActCycle validation, repeated denial protection and observation-based stall detection to the existing agent loop.
+- Added experimental ChatGPT subscription-backed decision provider through the official Codex CLI, structured output and native account authentication checks.
+- Added official Claude Code, Grok Build and full Codex native-session launch options, requiring explicit confirmation.
+- Added Subscription accounts onboarding, /accounts, /native NAME, --accounts, --native and --provider.
+- Preserved V4 API/local providers, animated TUI, memory, prompts, sessions, permissions and offline demo.
+- Added 12 automated tests; all 48 passed locally. Live subscription inference is not yet verified.
+
 ## 4.0.0 / PULSE
 - Animated two-step onboarding and first-run selector.
 - Offline scripted build, debug and review missions.
