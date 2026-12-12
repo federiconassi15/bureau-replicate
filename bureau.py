@@ -10,7 +10,9 @@ from urllib.parse import urlsplit
 
 from react_engine import ReActCycle, REACT_INSTRUCTIONS, codex_turn, accounts, launch_native
 
-VERSION = '5.1.0'
+from showcase import PROJECTS, VirtualProject, select_project, steps_for, type_prompt
+
+VERSION = '5.2.0'
 PERMISSIONS = {'read-only':'No agent writes, shell, or memory changes', 'ask':'Ask before writes and shell commands', 'edits':'Auto-approve project edits; ask before shell', 'full':'Auto-approve project edits and unrestricted user-level shell'}
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'bureau-replicate'/'config.json'
 PRESETS = {
@@ -531,7 +533,10 @@ class Controller:
         cmd,_,arg=prompt.partition(' '); arg=arg.strip(); msg=None
         if isinstance(self.agent.api,ScriptedAPI) and cmd in ('/profile','/profiles','/model','/stream','/attach','/system-file'):
             raise ValueError('Offline demo: real providers and file imports disabled. Restart without --demo to connect.')
-        if cmd=='/accounts': msg=accounts()
+        if cmd=='/showcase':
+            if not isinstance(self.agent.api,ShowcaseAPI): raise ValueError('Automatic showcase is available only in --demo mode')
+            run_showcase(self,arg or 'random'); return
+        elif cmd=='/accounts': msg=accounts()
         elif cmd=='/native':
             if isinstance(self.agent.api,ScriptedAPI) or self.mode!='agent' or self.ws.permission=='read-only': raise ValueError('Native sessions unavailable in demo, chat or read-only mode')
             self.save(); launch_native(arg,self.ws.root); msg='Returned from native client. Its changes are not tracked by Bureau undo.'
@@ -636,7 +641,7 @@ def make_controller(api,args,emit,approve):
 def tui(api,args):
     import curses
     def screen(stdscr):
-        events=queue.Queue(); approvals=queue.Queue(); log=[]; buffer=''; cursor=0; scroll=0; busy=False; pending=None; approval_scroll=0; status='Ready'; history=[]; hi=0; spin=0; palette=None; selected=0; filter_text=''; active_theme=None; partial=''; live=''; started=0; show_sidebar=True; capacity=1
+        events=queue.Queue(); approvals=queue.Queue(); log=[]; buffer=''; cursor=0; scroll=0; busy=False; pending=None; approval_scroll=0; status='Ready'; history=[]; hi=0; spin=0; palette=None; selected=0; filter_text=''; active_theme=None; partial=''; live=''; started=0; show_sidebar=True; capacity=1; demo_input=''
         def emit(k,s): events.put((k,s))
         def approve(k,s):
             if ctrl.stop.is_set(): return False
@@ -647,7 +652,7 @@ def tui(api,args):
             return False
         ctrl=make_controller(api,args,emit,approve)
         if args.resume and not ctrl.store.resume(None if args.resume=='latest' else args.resume): emit('notice','No matching session; starting new.')
-        ctrl.restore(); emit('notice','NEXUS  /  V5.1\nREASON → ACT → OBSERVE → DECIDE\nYour workspace. Your models. Your rules.\nCtrl+P commands · F7 permissions · F8 demo missions.\n'+('OFFLINE SCRIPTED DEMO — no AI inference or real coding actions. Try F8.' if api.kind=='demo' else 'Connected profile: '+args.profile))
+        ctrl.restore(); emit('notice','NEXUS  /  V5.2 · AUTOPILOT\nREASON → ACT → OBSERVE → DECIDE\nYour workspace. Your models. Your rules.\nCtrl+P commands · F7 permissions · F8 demo missions.\n'+('OFFLINE SCRIPTED DEMO — no AI inference or real coding actions. F8 chooses a project; Ctrl+C stops playback.' if api.kind=='demo' else 'Connected profile: '+args.profile))
         curses.curs_set(1); stdscr.keypad(True); stdscr.timeout(65)
         try: curses.mousemask(curses.ALL_MOUSE_EVENTS)
         except curses.error: pass
@@ -677,19 +682,23 @@ def tui(api,args):
                 except Exception as e: emit('error',str(e))
                 finally: curses.reset_prog_mode(); stdscr.refresh()
                 return
-            busy=True; status='Working'; scroll=0; started=time.monotonic(); live=''; partial=''
+            ctrl.stop.clear(); busy=True; status='Working'; scroll=0; started=time.monotonic(); live=''; partial=''
             def worker():
-                try: ctrl.handle(prompt)
+                try:
+                    if prompt.startswith('/showcase ') and isinstance(ctrl.agent.api,ShowcaseAPI): run_showcase(ctrl,prompt.split(' ',1)[1])
+                    else: ctrl.handle(prompt)
                 except Exception as e: emit('error',str(e))
-                finally: emit('done','Cancelled' if ctrl.stop.is_set() else 'Ready')
+                finally: emit('done','Cancelled' if ctrl.stop.is_set() else 'Showcase complete · F8 replay' if isinstance(api,ShowcaseAPI) and api.finished else 'Ready')
             threading.Thread(target=worker,daemon=True).start()
+        if isinstance(api,ShowcaseAPI) and not args.demo_manual: submit('/showcase '+args.demo_project)
         while True:
             while True:
                 try: k,s=events.get_nowait()
                 except queue.Empty: break
                 if k=='reset': log=[]; scroll=0; partial=''; live=''
                 elif k=='status': status=s
-                elif k=='done': busy=False; status=s; partial=''; live=''
+                elif k=='done': busy=False; status=s; partial=''; live=''; demo_input=''
+                elif k=='demo_typing': demo_input=s
                 elif k=='stream': partial=s
                 elif k=='stream_end': partial=''
                 elif k=='live': live=(live+s)[-5000:]
@@ -706,10 +715,10 @@ def tui(api,args):
                 if k==3: ctrl.stop.set(); return 130
                 continue
             sidebar=33 if w>=100 and show_sidebar else 0; mainw=w-sidebar-2; bottom=h-5
-            draw(0,1,'  ◆ BUREAU ',color(1)|curses.A_BOLD|curses.A_REVERSE); draw(0,15,' / NEXUS  5.1 ',color(5)|curses.A_BOLD)
+            draw(0,1,'  ◆ BUREAU ',color(1)|curses.A_BOLD|curses.A_REVERSE); draw(0,15,' / NEXUS  5.2 ',color(5)|curses.A_BOLD)
             if w>=75: draw(0,w-24,' [ CTRL+P ] COMMANDS ',color(4)|curses.A_BOLD)
             elapsed=f'  {time.monotonic()-started:.1f}s' if busy else ''
-            draw(1,2,('◐◓◑◒'[spin//3%4]+' '+status+elapsed) if busy else '● '+status,color(3 if busy else 2)); draw(1,max(30,w-25),('DEMO' if ctrl.agent.api.kind=='demo' else ctrl.mode.upper())+' / '+ctrl.theme.upper(),color(4)); draw(2,1,'━'*(w-2),color(5))
+            draw(1,2,('◐◓◑◒'[spin//3%4]+' '+status+elapsed) if busy else '● '+status,color(3 if busy else 2)); draw(1,max(30,w-25),('SCRIPTED DEMO' if ctrl.agent.api.kind=='demo' else ctrl.mode.upper())+' / '+ctrl.theme.upper(),color(4)); draw(2,1,'━'*(w-2),color(5))
             if busy and ctrl.animation: draw(2,1+(spin*2)%max(1,w-7),'━━━━',color(1)|curses.A_BOLD)
             if not busy and ctrl.animation and w>=85: draw(1, max(48,w-43), '▁▂▃▄▅▄▃▂'[(spin//4)%8]+' NEXUS',color(1))
             if sidebar:
@@ -724,7 +733,7 @@ def tui(api,args):
                         draw(yy,sx+2,line,color(7),sidebar-4); yy+=1
                     yy+=1
                     if yy>=bottom: break
-            rows=[]; labels={'you':('YOU',2),'bureau':('BUREAU',1),'tool':('TOOL',4),'result':('RESULT',7),'notice':('SYSTEM',5),'plan':('PLAN',3),'react':('REACT / LOOP',1),'error':('ERROR',6)}
+            rows=[]; labels={'you':('DEMO USER' if api.kind=='demo' else 'YOU',2),'bureau':('BUREAU',1),'tool':('TOOL',4),'result':('RESULT',7),'notice':('SYSTEM',5),'plan':('PLAN',3),'react':('REACT / LOOP',1),'error':('ERROR',6)}
             display=log+([('bureau',partial+' ▏')] if partial else [])+([('result','LIVE OUTPUT\n'+live)] if live else [])
             for k,s in display:
                 label,n=labels.get(k,(k.upper(),7)); rows.append(('◆ '+label,color(n)|curses.A_BOLD))
@@ -738,8 +747,8 @@ def tui(api,args):
             capacity=bottom-3; scroll=min(scroll,max(0,len(rows)-capacity)); end=max(0,len(rows)-scroll); start=max(0,end-capacity)
             for y,(line,attr) in enumerate(rows[start:end],3): draw(y,2,line,attr,mainw-2)
             draw(bottom,1,'━'*(w-2),color(5)); draw(bottom+1,2,'❯',color(1)|curses.A_BOLD)
-            inpwidth=w-6; offset=max(0,cursor-inpwidth+1); draw(bottom+1,4,buffer[offset:offset+inpwidth]); draw(bottom+2,2,'Enter send  ·  Ctrl+P palette  ·  F7 permissions  ·  F8 missions',color(5)); draw(bottom+3,2,'F1 Help · F2 Sessions · F3 Memory · F4 System · F5 Models · '+ctrl.ws.permission.upper(),color(5))
-            try: stdscr.move(bottom+1,min(w-2,4+cursor-offset))
+            shown=demo_input if demo_input else buffer; shown_cursor=len(demo_input) if demo_input else cursor; inpwidth=w-6; offset=max(0,shown_cursor-inpwidth+1); draw(bottom+1,4,shown[offset:offset+inpwidth],color(2) if demo_input else 0); draw(bottom+2,2,'Enter send  ·  Ctrl+P palette  ·  F7 permissions  ·  F8 missions',color(5)); draw(bottom+3,2,'F1 Help · F2 Sessions · F3 Memory · F4 System · F5 Models · '+ctrl.ws.permission.upper(),color(5))
+            try: stdscr.move(bottom+1,min(w-2,4+shown_cursor-offset))
             except curses.error: pass
             if palette is not None and not pending:
                 matches=[item for item in palette if filter_text.casefold() in (' '.join(item)).casefold()]
@@ -801,7 +810,7 @@ def tui(api,args):
             if k==curses.KEY_F7 and not busy:
                 palette=[('/permissions '+x,y) for x,y in PERMISSIONS.items()]; selected=0; filter_text=''
             elif k==curses.KEY_F8 and not busy:
-                palette=[('/recipe ship Build a tiny CLI','Build scenario'),('/recipe debug Fix a failing test','Debug scenario'),('/recipe review','Review scenario')] if isinstance(api,ScriptedAPI) else [('/recipe ship ','Ship a feature'),('/recipe debug ','Fix a bug'),('/recipe review','Review code'),('/recipe learn ','Learn code')]; selected=0; filter_text=''
+                palette=[('/showcase '+key,p['title']) for key,p in PROJECTS.items()]+[('/showcase random','Surprise me')] if isinstance(api,ShowcaseAPI) else [('/recipe ship Build a tiny CLI','Build scenario'),('/recipe debug Fix a failing test','Debug scenario'),('/recipe review','Review scenario')] if isinstance(api,ScriptedAPI) else [('/recipe ship ','Ship a feature'),('/recipe debug ','Fix a bug'),('/recipe review','Review code'),('/recipe learn ','Learn code')]; selected=0; filter_text=''
             elif k=='\x10' and not busy:
                 palette=[('/accounts','Subscription and API connections'),('/native codex','Open official Codex'),('/native claude','Open official Claude Code'),('/native grok','Open official Grok Build'),('/permissions','Current permission'),('/permissions read-only','Block agent writes and shell'),('/permissions ask','Confirm risky actions'),('/permissions edits','Auto-approve edits'),('/permissions full','Full access (confirmation)'),('/animation off','Reduce motion'),('/animation on','Enable motion'),('/mode agent','Build and edit'),('/mode plan','Read-only investigation'),('/mode chat','Conversation only'),('/recipe ship ','Ship a feature'),('/recipe debug ','Find and fix bugs'),('/recipe review','Review code'),('/recipe learn ','Learn code'),('/sessions','Session browser'),('/new','New conversation'),('/resume ','Resume session ID'),('/title ','Name conversation'),('/memory','Memory vault'),('/remember ','Save memory'),('/memory-find ','Search memory'),('/system-show','Current system instructions'),('/system ','Set project system prompt'),('/profiles','Provider profiles'),('/profile ','Switch provider'),('/models','Discover models'),('/model ','Switch model'),('/attach ','Attach a project file'),('/tree','Project outline'),('/stats','Session telemetry'),('/undo','Undo latest direct edit'),('/export','Export Markdown transcript'),('/stream on','Enable live SSE'),('/stream off','Disable live SSE')]+[('/theme '+t,'Switch visual theme') for t in THEMES]+[('/help','All commands')]; selected=0; filter_text=''
             elif k==curses.KEY_F6: show_sidebar=not show_sidebar
@@ -875,6 +884,79 @@ class ScriptedAPI(DemoAPI):
         elif name=='bash': ws.plan_callback('✓ Inspect example\n✓ Simulate implementation\n✓ Simulate verification (scripted)')
         return '[SIMULATED] '+{'list_files':'cli.py\nREADME.md\ntest_math.py','read_file':'# Example source\ndef increment(n):\n    return n+2','write_file':'Virtual edit staged: cli.py','edit_file':'Virtual patch accepted','bash':'Exit code: 0 (scripted)\nRan 3 mock tests\nOK','git_diff':'- return n+2\n+ return n+1'}.get(name,'No real action taken')
 
+class ShowcaseAPI(ScriptedAPI):
+    """The automated demo drives the real Agent loop with fictional decisions and tools."""
+    model='AUTOPILOT / SCRIPTED DEMO'
+    def __init__(self,speed=1.0):
+        super().__init__(False); self.speed=speed; self.active=False; self.finished=False; self.completed=False
+        self.virtual=VirtualProject(); self.steps=[]; self.index=0
+    def pause(self,seconds):
+        return self.stop.wait(seconds*self.speed) if getattr(self,'stop',None) else False
+    def begin(self,project,turn):
+        self.active=True; self.completed=False; self.steps=steps_for(project,turn); self.index=0
+    def turn(self,messages,tools=True):
+        if not self.active: return super().turn(messages,tools)
+        last=messages[-1]; self.usage={}
+        if not tools or (last.get('role')=='tool' and last['content'].startswith(('Denied:','Tool error:','Stopped:','[SIMULATED] Denied','[SIMULATED] Tool error:','[SIMULATED] Cancelled'))):
+            self.completed=False; text='[SCRIPTED] Showcase stopped: the requested action was unavailable or denied.'
+            return {'role':'assistant','content':text},text,[]
+        text,name,a,seconds,output=self.steps[self.index]; self.index+=1; self.current=(seconds,output)
+        if self.pause(.45): return {'role':'assistant','content':''},'',[]
+        text='[SCRIPTED] '+text
+        if self.speed:
+            for word in text.split(' '):
+                self.on_text(word+' ')
+                if self.pause(.055): return {'role':'assistant','content':''},'',[]
+        msg={'role':'assistant','content':text}; calls=[]
+        if name:
+            ident='showcase-'+str(self.index); calls=[(ident,name,a)]
+            msg['tool_calls']=[{'id':ident,'type':'function','function':{'name':name,'arguments':json.dumps(a)}}]
+        else: self.completed=True
+        return msg,text,calls
+    def simulate(self,name,a,ws):
+        if not self.active: return super().simulate(name,a,ws)
+        if (ws.read_only or ws.permission=='read-only') and name not in READ_TOOLS: return '[SIMULATED] Denied: read-only'
+        if name in ('write_file','edit_file','bash','git_diff'):
+            ws.on_output('[SIMULATED APPROVAL] Auto-approved for this fictional workspace only.\n')
+            if self.pause(.55): return '[SIMULATED] Cancelled'
+        seconds,output=self.current
+        if name=='bash':
+            lines=(output or '').splitlines()
+            for line in lines:
+                if self.pause(seconds/max(1,len(lines))): return '[SIMULATED] Cancelled'
+                ws.on_output('[SIMULATED] '+line+'\n')
+        elif self.pause(seconds): return '[SIMULATED] Cancelled'
+        result=self.virtual.apply(name,a,output)
+        if name=='plan': ws.plan_callback(a['steps'])
+        return '[SIMULATED] '+result
+
+
+def run_showcase(ctrl,key='random'):
+    api=ctrl.agent.api
+    if not isinstance(api,ShowcaseAPI): raise ValueError('Showcase requires offline demo mode')
+    key=select_project(key)
+    if key not in PROJECTS: raise ValueError('Choose '+', '.join(PROJECTS))
+    project=PROJECTS[key]; api.virtual=VirtualProject(); api.finished=False
+    ctrl.store.session=new_session(); ctrl.restore(); ctrl.store.session['title']=project['title']
+    ctrl.emit('notice','AUTOPILOT / '+project['title']+'\nAll prompts, model output, edits, approvals and test results are scripted. No real files, commands or AI services.')
+    stages=('Build initial prototype','Add feature and regression tests','Fix edge case and polish')
+    try:
+        for i,prompt in enumerate((project['build'],project['improve'],project['polish'])):
+            if ctrl.stop.is_set(): return False
+            ctrl.plan('\n'.join(('✓ ' if j<i else '◈ ' if j==i else '○ ')+stage for j,stage in enumerate(stages)))
+            ctrl.emit_ui('status',f'Showcase {i+1}/3 · typing scripted prompt')
+            if ctrl.stop.wait((.65 if i==0 else 2.4)*api.speed) or not type_prompt(prompt,ctrl.emit_ui,ctrl.stop.wait,api.speed): return False
+            api.begin(project,i); ctrl.emit('you',prompt)
+            try: ctrl.agent.run(prompt)
+            finally: ctrl.save()
+            if ctrl.stop.is_set() or not api.completed:
+                ctrl.emit('notice','Showcase stopped before completion. No real action was taken.'); return False
+        ctrl.plan('\n'.join('✓ '+stage+' (scripted)' for stage in stages)); api.finished=True
+        ctrl.emit('notice','SHOWCASE COMPLETE / '+project['title']+'\n3 scripted user requests · '+str(len(api.virtual.files))+' virtual files · simulated tests only. F8 to replay another project.'); ctrl.save(); return True
+    finally:
+        api.active=False; ctrl.emit_ui('demo_typing','')
+
+
 def curses_available():
     try: import curses; return True
     except ImportError: return False
@@ -938,6 +1020,7 @@ def main():
     p=argparse.ArgumentParser(prog='bureau-replicate',description='BUREAU // REPLICATE — independent coding agent')
     p.add_argument('prompt',nargs='*'); p.add_argument('--setup',action='store_true'); p.add_argument('--models',action='store_true'); p.add_argument('--doctor',action='store_true'); p.add_argument('--model'); p.add_argument('--profile',default='default'); p.add_argument('--root',default='.'); p.add_argument('--chat-only',action='store_true'); p.add_argument('--max-steps',type=int,default=30); p.add_argument('--resume',nargs='?',const='latest'); p.add_argument('--plain',action='store_true'); p.add_argument('--stream',action='store_true',help='Opt-in OpenAI-compatible SSE streaming'); p.add_argument('--demo',action='store_true'); p.add_argument('--onboard',action='store_true'); p.add_argument('--permissions',choices=PERMISSIONS,default='ask'); p.add_argument('--no-animation',action='store_true'); p.add_argument('--version',action='version',version='Bureau Replicate '+VERSION)
     p.add_argument('--accounts',action='store_true'); p.add_argument('--native',choices=('codex','claude','grok')); p.add_argument('--provider',choices=PRESETS,help='Choose provider with --setup')
+    p.add_argument('--demo-project',choices=['random',*PROJECTS],default='random'); p.add_argument('--demo-speed',choices=('normal','fast','instant'),default='normal'); p.add_argument('--demo-manual',action='store_true',help='Start the original interactive scripted demo without autoplay')
     args=p.parse_args(); args.max_steps=max(1,min(args.max_steps,60)); os.umask(0o077)
     try:
         if args.accounts: print(accounts()); return 0
@@ -971,7 +1054,8 @@ def main():
                 raise ValueError('Full access not confirmed; use --permissions ask or edits.')
         if args.demo:
             demo_temp=tempfile.TemporaryDirectory(prefix='bureau-demo-'); args.demo_root=demo_temp.name
-            api=ScriptedAPI(not args.no_animation); args.profile='demo'; args.resume=None
+            speed=0.0 if args.no_animation else {'normal':1.0,'fast':.25,'instant':0.0}[args.demo_speed]
+            api=ScriptedAPI(not args.no_animation) if args.demo_manual or args.prompt else ShowcaseAPI(speed); args.profile='demo'; args.resume=None
         else:
             if args.profile=='default' and not load(): setup()
             cfg=get_profile(args.profile)
@@ -984,11 +1068,14 @@ def main():
             if curses_available(): return tui(api,args)
             print('Curses unavailable; using plain terminal mode. On Windows, install windows-curses for optional TUI support.')
         def emit(k,s):
-            if k not in ('reset','stream','stream_end','live'): print(paint(k.upper(),'1;36')+'  '+clean(s),flush=True)
+            if k=='demo_typing':
+                if sys.stdout.isatty(): print('\r'+('DEMO USER › '+clean(s) if s else ' '*100),end='\r',flush=True)
+            elif k not in ('reset','stream','stream_end','live'): print(paint(k.upper(),'1;36')+'  '+clean(s),flush=True)
         ctrl=make_controller(api,args,emit,None); ctrl.approve=ctrl.ws.ask
         if args.resume and not ctrl.store.resume(None if args.resume=='latest' else args.resume): print('No matching session; starting new.')
         ctrl.restore()
         if args.demo: print('OFFLINE SCRIPTED DEMO — no real model, edits or shell execution.')
+        if isinstance(api,ShowcaseAPI): return 0 if run_showcase(ctrl,args.demo_project) else 1
         if args.prompt: ctrl.handle(' '.join(args.prompt)); return 0
         print('BUREAU // REPLICATE '+VERSION+' — /help for commands')
         while True:

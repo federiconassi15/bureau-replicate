@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.0 / AUTOPILOT
+- Demo starts automatically with one of five projects, auto-typed prompts, timed builds, feature improvements and repair/polish passes.
+- Virtual in-memory files and realistic simulated test streams; no model calls or shell execution.
+- F8 replay, manual mode and normal/fast/instant playback.
+- Seven new tests; 60 local tests passed.
+
 ## 5.1.0 / NEXUS · ReAct Loop
 - Explicit Reason → Act → Observe → Decide state machine, visible stage trace, bounded loop/finish/halt decisions.
 - One actual action per model turn; batched tool requests deferred until observations are returned.

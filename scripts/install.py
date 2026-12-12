@@ -26,7 +26,7 @@ def install():
     app.mkdir(parents=True,exist_ok=True); bindir.mkdir(parents=True,exist_ok=True)
     if launcher.is_symlink() or (launcher.exists() and MARKER not in launcher.read_text(encoding='utf-8')):
         raise SystemExit(f'Refusing to overwrite unrelated launcher: {launcher}')
-    names=('bureau.py','react_engine.py')
+    names=('bureau.py','react_engine.py','showcase.py')
     for name in names:
         if (app/name).is_symlink(): raise SystemExit(f'Refusing symlink: {app/name}')
     with tempfile.TemporaryDirectory(prefix='.upgrade-',dir=app) as directory:
@@ -46,7 +46,7 @@ def install():
     if os.name!='nt':
         alias=bindir/'bureau'
         if not shutil.which('bureau') and not alias.exists() and not alias.is_symlink(): alias.symlink_to('bureau-replicate')
-    print('\nBUREAU // NEXUS 5.1  |  INSTALLED')
+    print('\nBUREAU // NEXUS 5.2  |  INSTALLED')
     print('Reason > Act > Observe > Decide')
     print(f'Launch: {launcher} --onboard')
     print(f'Demo:   {launcher} --demo')

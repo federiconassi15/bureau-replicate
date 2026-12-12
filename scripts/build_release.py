@@ -24,7 +24,7 @@ mkdir -p "$app" "$bin"
 if [[ -e "$launcher" || -L "$launcher" ]]; then
   if [[ -L "$launcher" ]] || ! grep -qx '# BUREAU_REPLICATE_LAUNCHER_V1' "$launcher"; then echo "Refusing to overwrite $launcher" >&2; exit 1; fi
 fi
-for name in bureau.py react_engine.py; do
+for name in bureau.py react_engine.py showcase.py; do
   if [[ -L "$app/$name" ]]; then echo "Refusing to overwrite symlink: $name" >&2; exit 1; fi
 done
 stage=$(mktemp -d "$app/.upgrade.XXXXXX")
@@ -38,14 +38,15 @@ import sys, zipfile
 from pathlib import Path
 stage=Path(sys.argv[1])
 with zipfile.ZipFile(stage/'payload.zip') as archive:
-    names={'bureau.py','react_engine.py'}
+    names={'bureau.py','react_engine.py','showcase.py'}
     if set(archive.namelist()) != names: raise SystemExit('Unexpected payload')
     for name in names: (stage/name).write_bytes(archive.read(name))
 BUREAU_EXTRACT
 python3 "$stage/bureau.py" --version
-for name in bureau.py react_engine.py; do
+for name in bureau.py react_engine.py showcase.py; do
   if [[ -f "$app/$name" ]]; then backup=$(mktemp "$app/$name.backup.XXXXXX"); cp -p -- "$app/$name" "$backup"; fi
 done
+mv -f -- "$stage/showcase.py" "$app/showcase.py"
 mv -f -- "$stage/react_engine.py" "$app/react_engine.py"
 mv -f -- "$stage/bureau.py" "$app/bureau.py"
 cat > "$stage/launcher" <<'BUREAU_LAUNCHER'
@@ -73,13 +74,13 @@ def main():
     major=version.split('.')[0]; name=f'bureau-replicate-v{major}'
     payload=io.BytesIO()
     with zipfile.ZipFile(payload,'w',zipfile.ZIP_DEFLATED) as z:
-        for path in ('bureau.py','react_engine.py'): z.write(ROOT/path,path)
+        for path in ('bureau.py','react_engine.py','showcase.py'): z.write(ROOT/path,path)
     data=payload.getvalue(); digest=hashlib.sha256(data).hexdigest()
     installer=out/f'install-bureau-v{major}.sh'
     installer.write_text(INSTALL_HEADER+textwrap.fill(base64.b64encode(data).decode(),76)+'\n'+INSTALL_FOOTER.replace('__CHECKSUM__',digest)); installer.chmod(0o755)
     archive=out/f'{name}-arch.zip'
     with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
-        paths=[ROOT/'bureau.py',ROOT/'react_engine.py',ROOT/'README.md',ROOT/'install.sh',ROOT/'install.ps1',*ROOT.glob('site/*.html'),*ROOT.glob('test_*.py'),*ROOT.glob('docs/*.md'),*ROOT.glob('scripts/*.py')]
+        paths=[ROOT/'bureau.py',ROOT/'react_engine.py',ROOT/'showcase.py',ROOT/'README.md',ROOT/'install.sh',ROOT/'install.ps1',*ROOT.glob('site/*.html'),*ROOT.glob('test_*.py'),*ROOT.glob('docs/*.md'),*ROOT.glob('scripts/*.py')]
         for f in ('LICENSE','CHANGELOG.md','RELEASE_NOTES.md','SECURITY.md','ROADMAP.md'):
             if (ROOT/f).is_file(): paths.append(ROOT/f)
         for f in sorted(set(paths)): z.write(f,f'{name}/{f.relative_to(ROOT)}')

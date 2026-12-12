@@ -2,11 +2,11 @@
 
 <img src="assets/nexus.svg" alt="Bureau NEXUS — one workspace, your models, your accounts" width="100%">
 
-[![Version](https://img.shields.io/badge/version-5.1.0-79B8FF?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.2.0-79B8FF?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-79B8FF?style=flat-square&logo=python&logoColor=white)](https://python.org)
 [![Platform](https://img.shields.io/badge/Linux-Arch%20%2F%20Omarchy-1793D1?style=flat-square&logo=archlinux)](docs/QUICKSTART.md)
 [![Project](https://img.shields.io/badge/TKS-Replicate-AC93FF?style=flat-square)](docs/REPLICATE.md)
-[![Tests](https://img.shields.io/badge/local%20tests-53%20passed-2EA043?style=flat-square)](docs/REACT.md)
+[![Tests](https://img.shields.io/badge/local%20tests-60%20passed-2EA043?style=flat-square)](docs/REACT.md)
 
 **One workspace. Your models. Your accounts.**
 
@@ -97,6 +97,27 @@ bureau-replicate --native grok
 
 Use Ctrl+P or /accounts to explore provider commands. [Browser simulation](demo/index.html) is separate and scripted.
 
+## Autopilot showcase / V5.2
+
+`bureau-replicate --demo` starts immediately: a simulated user types a build request, asks for an improvement, then requests a fix and final polish. Watch timed Reason → Act → Observe → Decide cycles, virtual file diffs, auto-approved simulated permissions and streaming mock test logs.
+
+| Project | Follow-up improvement |
+| --- | --- |
+| `orbit` | Task search, case and whitespace handling |
+| `cirrus` | Offline weather, Fahrenheit conversion |
+| `ledger` | Expense totals and category filters |
+| `pixel` | Arcade movement and arena boundaries |
+| `signal` | Service status and configurable latency threshold |
+
+```bash
+bureau-replicate --demo
+bureau-replicate --demo --demo-project pixel
+bureau-replicate --demo --demo-speed fast
+bureau-replicate --demo --demo-manual
+```
+
+F8 picks a new project; Ctrl+C cancels. All prompts, model decisions, edits, approvals and test output are explicitly scripted; no real project files, AI accounts or commands are used. See [the Autopilot guide](docs/SHOWCASE.md).
+
 ## 03 / ReAct · the real loop
 
 Based on the TKS Demo Day booth script: **Reason → Act (Tool) → Observe → Decide.**
@@ -123,7 +144,8 @@ One action per model turn, validated state transitions, real tool observations, 
 | V3 / Mission Control | Streaming, plan mode, checkpoints, command palette |
 | V4 / PULSE | Animated onboarding, offline missions, permission controls |
 | V5 / NEXUS | Account connections, Codex decision bridge, ReAct controller |
-| **V5.1 / NEXUS** | **Explicit four-stage ReAct state machine, single-action feedback, cross-platform installation** |
+| V5.1 / NEXUS | Explicit four-stage ReAct state machine, single-action feedback, cross-platform installation |
+| **V5.2 / AUTOPILOT** | **Five self-running fictional projects, automated follow-ups and timed virtual builds** |
 
 ## 05 / Verification and documentation
 
@@ -132,7 +154,7 @@ python3 -m unittest discover -v
 python3 scripts/build_release.py
 ```
 
-53 automated tests passed locally, including 5 new four-stage ReAct tests. The Codex end-to-end test uses a mock executable; it is not evidence of live subscription usage.
+60 automated tests passed locally, including seven new showcase tests. The Codex end-to-end test uses a mock executable; it is not evidence of live subscription usage.
 
 - [Cross-platform installer](docs/INSTALL.md)
 - [Account connections](docs/ACCOUNTS.md)

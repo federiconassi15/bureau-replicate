@@ -8,11 +8,11 @@ python3 scripts/build_release.py
 (cd dist && sha256sum -c SHA256SUMS)
 ```
 
-The repository's release workflow (if available in Actions) can be dispatched on main. It tests, packages and creates v5.1.0 as latest. Alternatively, authenticate the official GitHub CLI and run:
+The repository's release workflow (if available in Actions) can be dispatched on main. It tests, packages and creates v5.2.0 as latest. Alternatively, authenticate the official GitHub CLI and run:
 
 ```bash
 gh auth login
-gh release create v5.1.0 dist/bureau-replicate-v5-arch.zip dist/install-bureau-v5.sh dist/SHA256SUMS --target main --title "Bureau 5.1.0 — NEXUS" --notes-file RELEASE_NOTES.md --latest
+gh release create v5.2.0 dist/bureau-replicate-v5-arch.zip dist/install-bureau-v5.sh dist/SHA256SUMS --target main --title "Bureau 5.2.0 — NEXUS" --notes-file RELEASE_NOTES.md --latest
 ```
 
 This command must succeed before the GitHub release is actually published. Existing V4 assets remain historical. Never publish account credentials or local state.
