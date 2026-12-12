@@ -1,32 +1,31 @@
-# ReAct engine / NEXUS 05
+# ReAct / NEXUS 5.1
 
-ReAct means reasoning and acting, as described by [Yao et al. (ICLR 2023)](https://arxiv.org/abs/2210.03629). It is an agent pattern, not a model or a requirement to use LangChain. Bureau's implementation is a lightweight custom Python module, react_engine.py, wired into the existing agent loop.
+The implementation follows the exact four stages in the TKS Demo Day booth script: **Reason → Act (Tool) → Observe → Decide**. ReAct is a reasoning-and-acting pattern, not a separate LLM. See [the original ReAct paper](https://arxiv.org/abs/2210.03629).
 
 ```mermaid
 flowchart TD
-  U[User task + approved context] --> D[Decide next action or final answer]
-  D -->|final| F[Answer]
-  D -->|action| V[ReAct schema and repetition checks]
-  V --> P[Workspace permission and path checks]
-  P -->|allowed| T[Run Bureau tool]
-  P -->|denied| O[Observation]
-  V -->|rejected| O
-  T --> O
-  O --> S{Stalled, cancelled or step limit?}
-  S -->|yes| F
-  S -->|no| D
+    R["01 · REASON: assess goal and available evidence"] --> A["02 · ACT: validate and request one real tool"]
+    A --> O["03 · OBSERVE: receive actual output, errors or denial"]
+    O --> D{"04 · DECIDE: is more work needed?"}
+    D -->|Not done: feedback to model| R
+    D -->|Final answer| F["Finish with evidence and limitations"]
+    D -->|Budget / repeat / denial guard| H["Halt, not success"]
+    R -->|No tool needed| F
 ```
 
-**Decide:** the model sees the task, system instructions, memory, available tool schemas and prior observations. Native API adapters use the provider's tool-call representation. The Codex adapter asks for a structured action or final answer from the official CLI.
+## Actual runtime
 
-**Act:** registered tool name, exact argument schema, string values, size and active allowed-tool set are validated. Bureau's existing permission gate and workspace protections still apply. The model cannot invoke the native-session launcher as a tool.
+- **Reason:** The agent sends the user goal, memory, system prompts, available tools and previous observations to the model. The trace exposes public stage descriptions, not private chain-of-thought.
+- **Act:** A model-proposed action is validated against the registered tool and argument schema, then checked by the existing workspace permission gate. Only one action is executed per model turn. Extra batched calls receive a deferred result so tool-call protocols remain valid and the model must request them again after observing the first result.
+- **Observe:** The tool result (including errors, permission denials and command exit codes) is stored in the conversation, shown to the user, and returned to the next model request.
+- **Decide:** The controller emits a loop/stop event. On the next reasoning request the model assesses the previous observation and chooses another action or a final response. A final response does not itself prove the task succeeded. Step-budget exhaustion or repeated actions stop the loop without declaring success.
 
-**Observe:** actual tool results are returned to the next model request in its provider-specific representation. Only concise public action summaries and tool results are shown; no claim is made to expose hidden chain-of-thought.
+The ReActCycle state machine enforces legal phase transitions, counts iterations, and prevents continuation after a terminal decision. Repeated denied actions and repeated identical observations are blocked. API-key/local models and the experimental Codex decision bridge use this path. Native CLI handoffs retain their own agent engines. Offline demo uses scripted observations and never runs real tools.
 
-**Adapt:** an identical denied action is not executed again within the same user task. After two executions with the same arguments and identical observation, a further identical action stops the cycle. Explicit cancellation and the maximum model-request budget still apply. A new user prompt starts a new ReAct cycle.
+## Permissions and memory
 
-The scripted demo exercises the same UI stages, but does not execute real tools or send requests to a model. Native Claude, Grok and full Codex handoffs use their own harness and are outside the Bureau ReAct loop.
+Four permission levels remain: read-only, ask, edits, full. Standard mode allows normal file reads and prompts before edits and shell execution; some Git actions also prompt. The context harness retains approved project/global memory, sessions and system instructions. This complements the model's context window rather than modifying its weights.
 
 ## Verification
 
-The 12 V5 tests include schema validation, final-answer handling, read-only restrictions, repeated denial, stalled action handling, API-key environment filtering, native-launch isolation, profile integration, authentication failure, and a subprocess-based mock Codex end-to-end loop. All 48 tests (including 36 V1–V4 tests) passed locally. The mock CLI is not a live subscription test.
+53 local automated tests passed (48 prior plus 5 new). The new tests exercise phase order, iteration budget, one-action deferral and feedback, denied-action observations and scripted-demo labeling. Live subscription inference remains unverified.

@@ -32,3 +32,7 @@ flowchart TD
 The ChatGPT bridge supplies decision JSON through official Codex exec; Bureau executes validated actions, not raw shell from model text. The official Codex subprocess uses a temporary cwd and read-only sandbox, with separate trust boundaries. Native handoffs are not model tools and do not receive Bureau history.
 
 Read-only planning constrains Bureau tools but is not a general OS sandbox. Shell execution under full access is unsandboxed. Local state is unencrypted; API and subscription-backed model context is sent to the configured provider.
+
+## V5.1 / Explicit state machine
+
+The booth-script order is implemented as Reason → Act → Observe → Decide. The agent executes at most one action per model request and returns deferred results for additional tool calls. The next request receives the actual observation and decides whether to continue or finish. The TUI logs numbered stage transitions and halt reasons. See [ReAct](REACT.md).

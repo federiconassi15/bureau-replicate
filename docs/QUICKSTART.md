@@ -1,16 +1,14 @@
-# Quickstart / NEXUS 05
+# Quickstart / NEXUS 5.1
 
-## Install or upgrade from source
+See the [OS selector and one-line installers](INSTALL.md). Linux and macOS use Bash; native Windows uses PowerShell. Python 3.10+ and Git are prerequisites. From a checked-out repository:
 
 ```bash
-sudo pacman -S --needed python git
-git clone https://github.com/federiconassi15/bureau-replicate.git
-cd bureau-replicate
-bash install-bureau-v5.sh
+bash install.sh
 bureau-replicate --onboard
+bureau-replicate --demo
 ```
 
-The installer preserves existing Replicate settings. Run as your normal user. Alternatively, download the V5 standalone installer when listed on [Releases](https://github.com/federiconassi15/bureau-replicate/releases), or generate it with python3 scripts/build_release.py.
+On Windows use PowerShell and run the checked-out install.ps1. Open a new terminal afterward. Native Windows defaults to plain mode if curses is not installed; use WSL for the Codex ReAct bridge. The macOS and Windows ports are experimental.
 
 ## Choose a connection
 
@@ -42,3 +40,4 @@ For separate profiles: bureau-replicate --setup --profile local --provider ollam
 | /animation off | Reduce motion |
 
 The official clients use their own permissions and do not share Bureau sessions or undo. Native handoff is unavailable in read-only, chat and demo modes. The offline demo is scripted. Live account inference remains unverified.
+

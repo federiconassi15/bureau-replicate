@@ -20,4 +20,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v5.0.0 dist/bureau-replicate-v5-arch.zip dist/install-bureau-v5.sh dist/SHA256SUMS --target "$GITHUB_SHA" --title "Bureau 5.0.0 — NEXUS" --notes-file RELEASE_NOTES.md --latest
+          gh release create v5.1.0 dist/bureau-replicate-v5-arch.zip dist/install-bureau-v5.sh dist/SHA256SUMS --target "$GITHUB_SHA" --title "Bureau 5.1.0 — NEXUS" --notes-file RELEASE_NOTES.md --latest

@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.1.0 / NEXUS · ReAct Loop
+- Explicit Reason → Act → Observe → Decide state machine, visible stage trace, bounded loop/finish/halt decisions.
+- One actual action per model turn; batched tool requests deferred until observations are returned.
+- Linux/macOS Bash and native Windows PowerShell one-line installers, user-local upgrade, README expandable OS blocks and a standalone interactive installer page.
+- Native Windows plain terminal fallback and PowerShell tool support; Codex bridge requires WSL on Windows.
+- 53 local tests passed. macOS/Windows runtime and live account inference not verified.
+
 ## 5.0.0 / NEXUS
 - Added custom ReActCycle validation, repeated denial protection and observation-based stall detection to the existing agent loop.
 - Added experimental ChatGPT subscription-backed decision provider through the official Codex CLI, structured output and native account authentication checks.

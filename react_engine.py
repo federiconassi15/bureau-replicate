@@ -22,6 +22,30 @@ class ReActCycle:
         self.denied = set()
         self.observations = {}
         self.stalled = False
+        self.phase = 'idle'
+        self.iteration = 0
+        self.outcome = None
+
+    def advance(self, phase, detail=''):
+        """Explicit booth-script state machine; returns a public trace, not thoughts."""
+        transitions = {'idle': ('reason',), 'reason': ('act', 'decide'),
+                       'act': ('observe',), 'observe': ('decide',), 'decide': ('reason',)}
+        if phase not in transitions[self.phase] or self.outcome in ('finish', 'halt'):
+            raise RuntimeError(f'Invalid ReAct transition: {self.phase} -> {phase}')
+        if phase == 'reason':
+            if self.iteration >= self.max_steps:
+                raise RuntimeError('ReAct iteration budget exhausted')
+            self.iteration += 1
+            self.outcome = None
+        self.phase = phase
+        return f'{self.iteration:02d}/{self.max_steps:02d} | {phase.upper()} | {detail}'
+
+    def decide(self, outcome, detail):
+        if outcome not in ('continue', 'finish', 'halt'):
+            raise ValueError('Invalid ReAct decision')
+        event = self.advance('decide', detail)
+        self.outcome = outcome
+        return event
 
     @staticmethod
     def fingerprint(name, args):
@@ -60,8 +84,10 @@ class ReActCycle:
 
 
 REACT_INSTRUCTIONS = (
-    'Use a ReAct-style cycle: determine a next useful action from evidence, '
-    'call a tool, inspect its actual observation, then adapt or finish. '
+    'Use Reason -> Act -> Observe -> Decide. Reason from the goal and actual observations. '
+    'Request at most one tool per model turn, then inspect its result before deciding what to do next. '
+    'If more work is needed, request the next useful action; otherwise return a final answer. '
+    'A final answer may report failure or a partial result; never imply success without evidence. '
     'Do not repeat denied actions. Give concise public action summaries, '
     'not private chain-of-thought. Report failures and unverified claims honestly.'
 )
@@ -114,6 +140,8 @@ def cli_environment():
 
 def codex_turn(system, messages, tools, model='default', stop=None):
     """Use documented Codex exec structured output; never read token files."""
+    if os.name == 'nt':
+        raise RuntimeError('The Codex ReAct bridge is currently supported on Linux/macOS; use WSL on Windows or an API/local provider.')
     exe = shutil.which('codex')
     if not exe:
         raise RuntimeError('Install the official Codex CLI, then run codex login')

@@ -79,7 +79,7 @@ def main():
     installer.write_text(INSTALL_HEADER+textwrap.fill(base64.b64encode(data).decode(),76)+'\n'+INSTALL_FOOTER.replace('__CHECKSUM__',digest)); installer.chmod(0o755)
     archive=out/f'{name}-arch.zip'
     with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
-        paths=[ROOT/'bureau.py',ROOT/'react_engine.py',ROOT/'README.md',*ROOT.glob('test_*.py'),*ROOT.glob('docs/*.md'),*ROOT.glob('scripts/*.py')]
+        paths=[ROOT/'bureau.py',ROOT/'react_engine.py',ROOT/'README.md',ROOT/'install.sh',ROOT/'install.ps1',*ROOT.glob('site/*.html'),*ROOT.glob('test_*.py'),*ROOT.glob('docs/*.md'),*ROOT.glob('scripts/*.py')]
         for f in ('LICENSE','CHANGELOG.md','RELEASE_NOTES.md','SECURITY.md','ROADMAP.md'):
             if (ROOT/f).is_file(): paths.append(ROOT/f)
         for f in sorted(set(paths)): z.write(f,f'{name}/{f.relative_to(ROOT)}')

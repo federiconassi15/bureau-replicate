@@ -55,3 +55,7 @@ Or use /native grok. Availability depends on your actual subscription; a Grok su
 - [Codex non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode)
 - [Claude Code credential use](https://code.claude.com/docs/en/legal-and-compliance)
 - [Grok Build CLI](https://docs.grok.com/build/overview)
+
+## Platform note (V5.1)
+
+Linux/macOS and Windows via WSL can use the experimental Codex ReAct bridge. Native Windows can use HTTP API/local models and launch official native clients if installed, but the Codex decision bridge is deliberately disabled there pending validation. macOS and Windows hosts have not been tested.

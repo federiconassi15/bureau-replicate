@@ -1,13 +1,5 @@
-# Bureau Replicate 5.0.0 — NEXUS
+# Bureau Replicate 5.1.0 — NEXUS · ReAct Loop
 
-One workspace. Your models. Your accounts.
+Reason → Act → Observe → Decide. V5.1 implements the four-stage TKS booth-script loop with a real state machine, one action per model decision, actual observation feedback and visible stage transitions. It preserves memory, system prompts, model profiles, subscription connections, permissions and the offline demo.
 
-- Custom ReAct controller: decide, validate, act, observe and adapt.
-- Experimental ChatGPT subscription-backed structured Codex decision provider.
-- Native official Claude Code, Grok Build and full Codex launchers.
-- Account-center commands and updated onboarding.
-- All existing local/API providers, memory, system prompts, sessions, permission modes and scripted demo preserved.
-
-Install using the source installer or standalone release asset. Run bureau-replicate --onboard or --accounts.
-
-48 local automated tests passed (including 12 V5 tests). The subscription bridge was tested with a mock executable, not a live authenticated account. Claude and Grok are native sessions, not direct subscription inference adapters. No credential extraction or automatic API-key fallback. Full Bureau shell access is unsandboxed; native clients have separate permissions.
+New Linux, macOS and native Windows bootstraps, expandable README command blocks and an interactive OS/copy selector. Native Windows is experimental and uses WSL for the Codex bridge. 53 local tests passed; no physical macOS/Windows or live subscription verification yet. Full access is unsandboxed, and demo output is scripted.
